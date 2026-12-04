@@ -6,6 +6,7 @@
 // can be rotated, and anyone holding it is logged in as the user.
 
 import '@antseed/tg-reader/stdout-guard';
+import { resolveApplication } from '@antseed/tg-reader';
 import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -15,12 +16,18 @@ import { TelegramClient, sessions } from 'teleproto';
 const { StringSession } = sessions;
 const SESSION_FILE = resolve(process.env.TG_SESSION_FILE || '.session');
 
-const apiId = Number(process.env.TG_API_ID ?? 0);
-const apiHash = String(process.env.TG_API_HASH ?? '');
-if (!apiId || !apiHash) {
-  console.error('Set TG_API_ID and TG_API_HASH first (create an app at https://my.telegram.org/apps).');
+let app;
+try {
+  app = resolveApplication(process.env);
+} catch (err) {
+  console.error(String(err.message ?? err));
   process.exit(2);
 }
+
+console.error(`application: profile=${app.profile} (api id ${app.apiId}, from ${app.source})`);
+if (app.warning) console.error(`note: ${app.warning}`);
+
+const { apiId, apiHash } = app;
 
 const existing = existsSync(SESSION_FILE) ? readFileSync(SESSION_FILE, 'utf8').trim() : '';
 const rl = createInterface({ input, output });

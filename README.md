@@ -54,15 +54,22 @@ npm install
 ## Log in (once)
 
 ```bash
-export TG_API_ID=...      # from https://my.telegram.org/apps
-export TG_API_HASH=...
-npm run login             # phone, code, 2FA if set
+npm run login             # phone, code, 2FA if set -> ./.session (0600)
 ```
 
-This writes a session string to `./.session` with mode `0600`. Set `TG_SESSION_FILE` to
-put it elsewhere. The session is the account — treat it as a password.
+No credentials to fill in first: MTProto always needs an api_id/api_hash, but the
+default `tdl` profile supplies a published pair (iyear/tdl v0.20.4), the same one
+`kanban-workflow` uses, so nothing is typed. What that means in practice:
 
-Then check who you are and what is unread, writing nothing:
+- Telegram attributes these sessions to **tdl's application**, not to yours. If that
+  app id is throttled or blocked upstream, everything using it breaks at once.
+- It is an application identity, not an account credential — public by design. The
+  session file is the secret.
+- To own the identity: `TG_APP_PROFILE=custom` plus your own pair from
+  https://my.telegram.org/apps. `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` are accepted as
+  aliases, so one .env serves both repos.
+
+Check who you are and what is unread, writing nothing:
 
 ```bash
 npm run whoami

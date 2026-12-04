@@ -37,7 +37,7 @@ const toolResult = (value) => ({ content: [{ type: 'text', text: JSON.stringify(
 function errorResult(err) {
   const message = String(err?.message ?? err);
   const code = err?.code
-    ?? (err instanceof TypeError ? 'BAD_ARGUMENTS' : /not authorised|TG_API_ID|TG_API_HASH/.test(message) ? 'NOT_AUTHORISED' : 'UPSTREAM_ERROR');
+    ?? (err instanceof TypeError ? 'BAD_ARGUMENTS' : /session|not authorised|api id|api hash/.test(message) ? 'NOT_AUTHORISED' : 'UPSTREAM_ERROR');
   return {
     content: [{ type: 'text', text: JSON.stringify({ error: { code, message, ...(err?.problems ? { problems: err.problems } : {}) } }, null, 2) }],
     isError: true,

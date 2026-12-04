@@ -10,6 +10,7 @@
 
 import { TelegramClient, Api, sessions } from 'teleproto';
 import { readFileSync } from 'node:fs';
+import { resolveApplication } from './app-profile.js';
 
 const { StringSession } = sessions;
 
@@ -104,8 +105,7 @@ function toRawMessages(result) {
 }
 
 export function loadConfig(env = process.env) {
-  const apiId = Number(env.TG_API_ID ?? 0);
-  const apiHash = String(env.TG_API_HASH ?? '');
+  const app = resolveApplication(env);
   let session = String(env.TG_SESSION ?? '').trim();
   const sessionFile = env.TG_SESSION_FILE ?? '';
   if (!session && sessionFile) {
@@ -115,10 +115,16 @@ export function loadConfig(env = process.env) {
       session = '';
     }
   }
-  if (!apiId || !apiHash) {
-    throw new Error('TG_API_ID and TG_API_HASH are required (create an app at my.telegram.org)');
-  }
-  return { apiId, apiHash, session, sessionFile };
+  return {
+    apiId: app.apiId,
+    apiHash: app.apiHash,
+    profile: app.profile,
+    profileSource: app.source,
+    publishedCredentials: app.published,
+    warning: app.warning,
+    session,
+    sessionFile,
+  };
 }
 
 /**
@@ -126,6 +132,20 @@ export function loadConfig(env = process.env) {
  * is short-lived except the MCP server, which holds one for its lifetime.
  */
 export async function createTeleprotoPort({ config = loadConfig(), log = () => {} } = {}) {
+  log('application profile', {
+    profile: config.profile,
+    apiId: config.apiId,
+    published: config.publishedCredentials,
+    source: config.profileSource,
+  });
+  if (config.warning) log(config.warning);
+
+  if (!config.session) {
+    // Deterministic and instant: an empty session has no auth key, so connecting would
+    // only cost a handshake to learn the same thing.
+    throw new Error('no session yet — run `npm run login` first (api credentials identify the app; the session is the account)');
+  }
+
   const client = new TelegramClient(new StringSession(config.session), config.apiId, config.apiHash, {
     connectionRetries: 3,
   });
