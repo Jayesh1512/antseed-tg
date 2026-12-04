@@ -12,6 +12,7 @@ import { TelegramClient, Api, sessions } from 'teleproto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolveApplication } from './app-profile.js';
+import { matchDialogsByTitle } from './chat-lookup.js';
 
 const { StringSession } = sessions;
 
@@ -203,9 +204,25 @@ export async function createTeleprotoPort({ config = loadConfig(), log = () => {
         type: chatEntity ? kindOf(chatEntity) : 'user',
         username: chatEntity?.username ?? userEntity?.username ?? handle,
       };
+    } else if (!Number.isFinite(Number(key))) {
+      // Title lookup: you name a group, not its id. Ambiguous matches are refused
+      // rather than guessed — drafting into the wrong group is the failure this toolkit
+      // exists to prevent.
+      const dialogs = await port.listDialogs({ limit: 200 });
+      const match = matchDialogsByTitle(dialogs, key);
+      const numeric = Number(match.chatId);
+      entity = await client.getInputEntity(numeric);
+      const full = await client.getEntity(numeric).catch(() => null);
+      rec = {
+        inputPeer: entity,
+        chatId: match.chatId,
+        title: match.title,
+        type: full ? kindOf(full) : match.type ?? 'chat',
+        username: match.username ?? undefined,
+      };
     } else {
       const numeric = Number(key);
-      if (!Number.isFinite(numeric)) throw new Error(`chat must be an @username or a numeric id, got ${key}`);
+      if (!Number.isFinite(numeric)) throw new Error(`chat must be an @username, a title, or a numeric id, got ${key}`);
       entity = await client.getInputEntity(numeric);
       const full = await client.getEntity(numeric).catch(() => null);
       rec = {
