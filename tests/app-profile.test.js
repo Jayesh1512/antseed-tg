@@ -67,3 +67,11 @@ test('loadConfig carries the profile through to the adapter', () => {
   assert.equal(cfg.apiId, PUBLISHED_PROFILES.tdl.apiId);
   assert.equal(cfg.session, '', 'a missing session file must not throw here');
 });
+
+test('loadConfig defaults the session file to ./.session, the path login writes', () => {
+  // Regression: it used to read the session only when TG_SESSION_FILE was set, so a
+  // fresh `npm run login` was invisible to every other entrypoint.
+  const cfg = loadConfig({});
+  assert.ok(cfg.sessionFile.endsWith('/.session'), `unexpected default: ${cfg.sessionFile}`);
+  assert.equal(cfg.sessionFile.includes('undefined'), false);
+});

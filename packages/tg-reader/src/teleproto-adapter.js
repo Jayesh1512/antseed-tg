@@ -10,6 +10,7 @@
 
 import { TelegramClient, Api, sessions } from 'teleproto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { resolveApplication } from './app-profile.js';
 
 const { StringSession } = sessions;
@@ -107,7 +108,11 @@ function toRawMessages(result) {
 export function loadConfig(env = process.env) {
   const app = resolveApplication(env);
   let session = String(env.TG_SESSION ?? '').trim();
-  const sessionFile = env.TG_SESSION_FILE ?? '';
+  // Must default to the same path `npm run login` writes, or a fresh login is invisible
+  // to every other entrypoint — the first-run bug this line exists to prevent.
+  const sessionFile = env.TG_SESSION_FILE
+    ? String(env.TG_SESSION_FILE)
+    : resolve(process.cwd(), '.session');
   if (!session && sessionFile) {
     try {
       session = readFileSync(sessionFile, 'utf8').trim();
@@ -301,9 +306,16 @@ export async function createTeleprotoPort({ config = loadConfig(), log = () => {
 
     async getMessages({ chat, ids = [] }) {
       if (!ids.length) return [];
-      const res = await client.invoke(
-        new Api.messages.GetMessages({ id: ids.map((id) => new Api.InputMessageID({ id })) }),
-      );
+      const rec = peerRec(chat);
+      // Message ids are per-peer. `messages.GetMessages` with bare InputMessageID resolves
+      // them against the account's global space and happily returns a *different* message
+      // that happens to share the id — which is how a reply parent gets attached to the
+      // wrong conversation. Channels and supergroups must use the channel-scoped call.
+      const isChannel = rec.inputPeer?.channelId != null || rec.inputPeer?.accessHash != null;
+      const request = isChannel
+        ? new Api.channels.GetMessages({ channel: rec.inputPeer, id: ids.map((id) => new Api.InputMessageID({ id })) })
+        : new Api.messages.GetMessages({ id: ids.map((id) => new Api.InputMessageID({ id })) });
+      const res = await client.invoke(request);
       const entities = indexEntities(res);
       return (res.messages ?? [])
         .filter((m) => m && m.id != null && classOf(m) === 'Message')
