@@ -1,0 +1,8 @@
+{
+  "name": "tg-commands-module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CommonJS on purpose: the lego node template is require-based, while the repo root is ESM for the MCP server. Without this file Node would parse src/main.js as ESM and the module would stop producing an envelope.",
+  "type": "commonjs",
+  "main": "src/main.js"
+}

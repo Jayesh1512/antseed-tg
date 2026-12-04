@@ -1,0 +1,14 @@
+{
+  "name": "@antseed/tg-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure read/draft logic over a Telegram port, plus a teleproto adapter.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "teleproto": "1.236.0"
+  }
+}

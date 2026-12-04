@@ -6,6 +6,16 @@ dist/
 venv/
 .DS_Store
 *.log
+
+# Secrets and session state. The session string is the Telegram account: committing one
+# is handing over the account. `.env.example` stays tracked; nothing else does.
 .env
 .env.*
 !.env.example
+.session
+*.session
+.session.*
+
+# Runtime scratch
+npm-debug.log*
+.hermes-local/

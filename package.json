@@ -1,0 +1,23 @@
+{
+  "name": "antseed-tg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MTProto read + draft toolkit for Telegram, exposed as an MCP server. Never sends.",
+  "workspaces": [
+    "packages/tg-reader",
+    "mcp"
+  ],
+  "scripts": {
+    "test": "node --test tests/",
+    "conform": "for m in modules/*/; do python3 lego/tools/lego_conform.py \"$m\" || exit 1; done",
+    "mcp": "node mcp/server.js",
+    "login": "node cli/login.js",
+    "whoami": "node cli/whoami.js",
+    "smoke": "node cli/smoke.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

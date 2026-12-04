@@ -1,0 +1,15 @@
+{
+  "name": "@antseed/tg-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server exposing Telegram read + draft tools. Never sends a message.",
+  "bin": {
+    "antseed-tg-mcp": "./server.js"
+  },
+  "main": "server.js",
+  "dependencies": {
+    "@antseed/tg-reader": "0.1.0",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TgService } from '../packages/tg-reader/src/service.js';
+import { makeFakePort } from './fake-port.js';
+
+function svc() {
+  const fake = makeFakePort();
+  return { service: new TgService({ port: fake.port }), fake };
+}
+
+test('unread() advances the read marker by default', async () => {
+  const { service, fake } = svc();
+  const result = await service.unread({ chat: '-1001', perChat: 20 });
+  assert.equal(result.chats.length, 1);
+  assert.equal(result.chats[0].readAdvancedTo, 110, 'advances through everything it read');
+  assert.deepEqual(fake.calls.readHistory, [{ chat: '-1001', maxId: 110 }]);
+});
+
+test('unread() with advance_read:false touches nothing', async () => {
+  const { service, fake } = svc();
+  await service.unread({ chat: '-1001', perChat: 20, advanceRead: false });
+  assert.equal(fake.calls.readHistory.length, 0);
+  assert.equal(fake.calls.saveDraft.length, 0);
+});
+
+test('unread() returns the ranked candidates and a digest of the rest', async () => {
+  const { service } = svc();
+  const { chats, totals } = await service.unread({ chat: '-1001', perChat: 20, advanceRead: false });
+  const chat = chats[0];
+  // Newest reply-to-us first: resolving message 110's parent promotes it above 102.
+  assert.deepEqual(
+    chat.candidates.map((c) => c.messageId),
+    [110, 102, 103, 109, 100, 104],
+  );
+  assert.equal(chat.digest.otherMessages, 5);
+  assert.equal(totals.candidates, 6);
+  assert.equal(totals.messagesRead, 11);
+});
+
+test('a reply whose parent is outside the window is resolved, not guessed', async () => {
+  const { service, fake } = svc();
+  const { chats } = await service.unread({ chat: '-1001', perChat: 20, advanceRead: false });
+  const promoted = chats[0].candidates.find((c) => c.messageId === 110);
+  assert.ok(promoted, 'message 110 should be a candidate');
+  assert.equal(promoted.why, 'reply_to_me');
+  assert.deepEqual(fake.calls.getMessages, [[500]], 'exactly the unresolved parent was fetched');
+});
+
+test('saveDraft threads the draft and never claims a send', async () => {
+  const { service, fake } = svc();
+  const out = await service.saveDraft({ chat: '-1001', replyToMessageId: 104, text: 'here is the link' });
+  assert.equal(out.saved, true);
+  assert.equal(out.sent, false);
+  assert.equal(out.threaded, true);
+  assert.equal(out.replacesExisting, false);
+  assert.equal(fake.calls.saveDraft.length, 1);
+  assert.deepEqual(fake.calls.saveDraft[0], {
+    chat: '-1001',
+    text: 'here is the link',
+    replyToMessageId: 104,
+    threadId: undefined,
+  });
+});
+
+test('saveDraft reports that it replaced an existing draft', async () => {
+  const fake = makeFakePort({
+    dialogs: [{ chatId: '-1001', title: 'MCP Builders', type: 'supergroup', unreadCount: 0, unreadMentions: 0, readInboxMaxId: 110, topMessageId: 110, hasDraft: true, muted: false }],
+  });
+  const service = new TgService({ port: fake.port });
+  const out = await service.saveDraft({ chat: '-1001', text: 'new text' });
+  assert.equal(out.replacesExisting, true);
+  assert.equal(fake.calls.saveDraft.length, 1);
+});
+
+test('saveDraft refuses empty text with a code the model can read', async () => {
+  const { service } = svc();
+  await assert.rejects(
+    () => service.saveDraft({ chat: '-1001', text: '   ' }),
+    (err) => err.code === 'DRAFT_INVALID' && /clears one/.test(err.message),
+  );
+});
+
+test('context() returns the anchor plus the messages immediately after it', async () => {
+  const { service } = svc();
+  const out = await service.context({ chat: '-1001', messageId: 104, before: 2, after: 3 });
+  assert.equal(out.target.messageId, 104);
+  assert.equal(out.targetFound, true);
+  assert.deepEqual(out.window.map((m) => m.messageId), [102, 103, 104, 105, 106, 107]);
+  assert.equal(out.counts.before, 2);
+  assert.equal(out.counts.after, 3);
+  assert.match(out.draftHint, /reply_to_message_id/);
+});
+
+test('context() says so when the anchor is not in the window', async () => {
+  const { service } = svc();
+  const out = await service.context({ chat: '-1001', messageId: 9999, before: 2, after: 2 });
+  assert.equal(out.targetFound, false);
+  assert.equal('draftHint' in out, false);
+});
+
+test('history() pages backwards and says what to pass next', async () => {
+  const { service } = svc();
+  const out = await service.history({ chat: '-1001', beforeMessageId: 105, limit: 3 });
+  assert.deepEqual(out.messages.map((m) => m.messageId), [104, 103, 102]);
+  assert.equal(out.olderThan, 102);
+  assert.equal(out.hasMore, true);
+});
+
+test('listChats(unread_only) hides chats with nothing unread', async () => {
+  const { service } = svc();
+  const out = await service.listChats({ unreadOnly: true });
+  assert.equal(out.count, 1);
+  assert.equal(out.chats[0].chat, '-1001');
+  assert.equal(out.chats[0].unreadForHermes, true);
+});
+
+test('clearDraft removes the draft it wrote', async () => {
+  const { service, fake } = svc();
+  await service.saveDraft({ chat: '-1001', text: 'temp' });
+  const out = await service.clearDraft({ chat: '-1001' });
+  assert.equal(out.cleared, true);
+  assert.equal(fake.calls.clearDraft.length, 1);
+  const drafts = await service.listDrafts();
+  assert.equal(drafts.count, 0);
+});
+
+test('listDrafts previews what is waiting for a human', async () => {
+  const { service } = svc();
+  await service.saveDraft({ chat: '-1001', replyToMessageId: 104, text: 'x'.repeat(300) });
+  const out = await service.listDrafts();
+  assert.equal(out.count, 1);
+  assert.equal(out.drafts[0].chars, 300);
+  assert.equal(out.drafts[0].replyToId, 104);
+  assert.ok(out.drafts[0].preview.length <= 160);
+});

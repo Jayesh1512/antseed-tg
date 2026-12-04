@@ -1,100 +1,179 @@
 # antseed-tg
 
-Telegram surface for the Antseed pipeline, built as Lego modules.
+A Telegram **read + draft** toolkit that exposes itself as an MCP server.
 
-Everything here talks the Lego contract: a module is a program that reads one JSON
-request on stdin and writes one JSON response on stdout. The app spawns modules; it
-never imports them. That is why this repo can hold Node and Python side by side, and
-why a module can be proven correct without Telegram, a network or a credential.
+It reads the unread messages in your groups, hands an agent the ones that are worth
+answering, and writes the agent's reply into Telegram **as an unsent draft**, threaded
+to the message it answers. You open Telegram, read the draft, edit it, and press send.
 
-## What this is for
+It never sends. There is no send path in the code, and a test fails if one is added.
 
-Issue [#60](https://github.com/Jayesh1512/kanban-workflow/issues/60) in two halves:
+## Why a user session and not a bot
 
-- **60a — the menu.** Typing `/` in an Antseed Telegram chat lists a fixed command set
-  and each command answers from the pipeline's own files instead of "unknown command".
-- **60b — the reply.** A drafted reply lands on the *right* message when the thread has
-  moved on: a true reply-to, or a copy-paste block (group, time, person, their message,
-  our reply) when the UI cannot target it.
+Both capabilities this needs are users-only in MTProto (layer 225, per Telegram's own
+method docs):
 
-The split exists because the modules are different: 60a is a pure renderer, 60b is a
-resolver plus (later) a model call plus a transport.
+- `messages.getHistory` — "Only users can use this method". A bot cannot read a group's
+  traffic unless it is an admin with privacy mode off.
+- `messages.saveDraft` — "Only users can use this method". A bot has no client, so a
+  draft saved by a bot would appear nowhere.
+
+A user session has none of those limits. The cost is that the session string *is* the
+account: it cannot be rotated like a token, and it must never be committed or pasted
+into a chat.
 
 ## Layout
 
 ```
-lego/                     VENDORED, unmodified — do not edit
-  spec/                   the normative contract: CONTRACT, MANIFEST, CONVENTIONS
-  tools/                  lego_conform.py, lego_new.py, lego_inspect.py,
-                          lego_types.py, lego_log.py
-  templates/              nest, node, python starting points
-  examples/               modules that conform today
-modules/                  our modules; each one is generated, never hand-built
-  tg-commands-module/     antseed.tg_commands       (60a renderer)
-  tg-reply-target-module/ antseed.tg_reply_target   (60b resolver)
-app/                      the composer: spawns modules, owns Telegram I/O
-tests/                    behaviour tests + a conformance sweep over modules/
-docs/                     decisions, command list, wiring notes
+packages/tg-reader/    pure logic + the teleproto adapter
+  src/limits.js        every cap in one place
+  src/ports.js         the seam: TelegramPort, no network above it
+  src/normalize.js     raw TL shapes -> the small shape a model can use
+  src/candidates.js    which unread messages are worth answering + the digest of the rest
+  src/unread.js        cursor semantics and chat ranking
+  src/drafts.js        draft validation and the one-draft-per-chat rule
+  src/service.js       the only code that decides when to write
+  src/teleproto-adapter.js   the only file that imports teleproto
+mcp/                   MCP server over stdio (9 tools, see docs/TOOL-CONTRACT.md)
+cli/                   login, whoami, read-only smoke test
+tests/                 node:test cases; no network, no session
+modules/               lego module skeletons (conform today, no behaviour yet)
+lego/                  vendored contract + validator, untouched (Jayesh1512/lego @ 065d8d3)
 ```
 
-`lego/` is a copy of [Jayesh1512/lego](https://github.com/Jayesh1512/lego) at commit
-`065d8d3`. It is deliberately not a submodule and never patched: the contract is a
-dependency you upgrade by re-copying, and a local edit to the validator would make
-every "it conforms" claim in this repo unverifiable. Read `lego/AGENTS.md` before
-writing module code — it is the rules file, not decoration.
+Nothing in `lego/` is patched. The contract is a dependency you upgrade by re-copying: a
+local edit to the validator would make every "it conforms" claim in this repo
+unverifiable.
 
-## Adding a module
+## Install
 
-Scaffold, do not copy:
+```bash
+npm install
+```
+
+## Log in (once)
+
+```bash
+export TG_API_ID=...      # from https://my.telegram.org/apps
+export TG_API_HASH=...
+npm run login             # phone, code, 2FA if set
+```
+
+This writes a session string to `./.session` with mode `0600`. Set `TG_SESSION_FILE` to
+put it elsewhere. The session is the account — treat it as a password.
+
+Then check who you are and what is unread, writing nothing:
+
+```bash
+npm run whoami
+npm run smoke             # read-only: advance_read:false, no drafts written
+```
+
+## Wire it into Hermes
+
+```bash
+hermes mcp add antseed-tg --command node --args /Users/jys/Documents/antseed-tg/mcp/server.js
+```
+
+**The env is the trap.** Hermes hands MCP subprocesses a filtered environment (`PATH`,
+`HOME`, `LANG`, `TMPDIR`, `XDG_*`), so variables exported in your shell are invisible to
+the server. Pass them explicitly or every call answers `NOT_AUTHORISED`:
+
+```yaml
+mcp_servers:
+  antseed-tg:
+    command: node
+    args: ["/Users/jys/Documents/antseed-tg/mcp/server.js"]
+    env:
+      TG_API_ID: "12345678"
+      TG_API_HASH: "0123456789abcdef0123456789abcdef"
+      TG_SESSION_FILE: "/Users/jys/Documents/antseed-tg/.session"
+    enabled: true
+```
+
+Then `hermes mcp test antseed-tg` and `hermes mcp list`. Tools appear as
+`mcp_antseed_tg_tg_unread` and friends. No hot reload: a new session or a gateway
+restart is required before they show up.
+
+## The tools
+
+Nine, documented in [docs/TOOL-CONTRACT.md](docs/TOOL-CONTRACT.md):
+
+```
+tg_list_chats   -> where the unread is
+tg_unread       -> the unread slice, ranked, plus a digest of what was not surfaced
+tg_context      -> the chosen message and what came after it (the duplicate check)
+tg_history      -> older messages, on request
+tg_thread       -> one forum topic
+tg_ack          -> advance the read marker without reading
+tg_save_draft   -> write the threaded, unsent draft
+tg_list_drafts  -> what is already waiting for a human
+tg_clear_draft  -> remove a draft
+```
+
+`tg_unread` advances Telegram's read marker by default, so chats the agent has triaged
+stop showing as unread on your phone. `advance_read: false` is a dry run.
+
+## Caps, and why they are caps
+
+| Cap | Value |
+|---|---|
+| messages per read | 60 |
+| chars per unread pass per chat | 8000 |
+| chars per message | 2000 |
+| chars per tool call | 40000 |
+| draft text | 4096 |
+
+A quiet group costs a few hundred tokens. A busy one is bounded before the model asks
+for anything, and escalation is explicit (`tg_context`, `tg_history`) rather than a
+larger default window. The measured worst case for a long-form announcement in these
+groups was ~2,000 chars ≈ 500 tokens.
+
+## Test and verify
+
+```bash
+npm test                      # normalize, candidates, unread, drafts, service, tool contract
+node tests/mcp-smoke.mjs      # spawns the server, handshakes, lists tools, asserts the auth error
+node mcp/server.js --self-check
+npm run conform               # lego validator over modules/
+```
+
+No test needs a session, a phone number or the network.
+
+## Adding a lego module
+
+Only relevant if a piece of this moves behind the lego contract. Scaffold, do not copy:
 
 ```bash
 python3 lego/tools/lego_new.py modules/<name>-module \
-  --id antseed.<name> --title "<Title>" \
-  --description "<One or two sentences, written for someone choosing a module.>" \
-  --lang node          # or python; nest needs --build and a network
+  --id antseed.<name> --title "<Title>" --description "<One or two sentences.>" --lang node
 ```
 
-The scaffolder runs the validator on what it wrote, so a new module starts green. The
-only file you should need to edit to make it do its job is `src/service.js`, inside the
-`// ---- do the work here ----` block.
-
-## Checking your work
-
-```bash
-# the validator, per module — ~45 checks, static + runtime
-python3 lego/tools/lego_conform.py modules/tg-commands-module
-
-# every module in the workspace
-for m in modules/*/; do python3 lego/tools/lego_conform.py "$m" || echo "FAILED $m"; done
-
-# what the workspace can do, as data (the form an app or composer consumes)
-python3 lego/tools/lego_inspect.py modules --brief
-python3 lego/tools/lego_inspect.py modules --json
-
-# our own tests: conformance sweep + one behaviour test per module
-python3 -m unittest discover -s tests -p 'test_*.py'
-
-# say one thing to a module by hand
-printf '%s' '{"contract":"1.0","callId":"c1","moduleId":"antseed.tg_commands","op":"run","input":{}}' \
-  | node modules/tg-commands-module/src/main.js
-```
-
-## Rules that have already cost someone a day
-
-- **Never edit `src/wire.js`.** It is generated from `schemas/` by
-  `lego/tools/lego_types.py`. Change the schema, then regenerate — in the same commit.
-- **stdout is the response channel.** One stray `console.log` corrupts the envelope and
-  the app sees a crash. Log to stderr through the template's logger.
-- **Never `process.exit()`.** It truncates piped stdout under load. Set
-  `process.exitCode` and let the loop drain.
-- **`exit 1` + an envelope is a handled error; no envelope is a crash.** They are not
-  the same thing and the app must not conflate them.
-- **A module reads nothing above its own directory.** Everything it needs is in
-  `input`; everything it writes is declared in `effects`.
-- **Pin exactly.** No `^`, no `~`, no `latest` in any manifest.
+Rules that have already cost someone a day: never edit `src/wire.js` (regenerate it with
+`lego/tools/lego_types.py`), never write logs to stdout, never `process.exit()`, and pin
+exact versions — no `^`, no `~`.
 
 ## Status
 
-Nothing is built yet. The workspace, the vendored toolchain and two conforming module
-skeletons exist; both skeletons still carry the template's no-op `run` and its empty
-schemas. The next step is choosing which module to fill first.
+Verified now:
+
+- All unit and contract tests pass.
+- MCP handshake verified against a spawned server: 9 tools listed, clean JSON-RPC,
+  stdout carries nothing but protocol, stderr is JSON Lines.
+- Without credentials the server still starts, lists tools, and returns a typed
+  `NOT_AUTHORISED` instead of crashing.
+
+Not verified yet, because it needs a real account:
+
+- The teleproto adapter's live behaviour (`listDialogs`, `getHistory`, `readHistory`,
+  `saveDraft`) has not been exercised against Telegram. The field mapping is defensive —
+  peer ids, `fromId`, `replyTo.replyToMsgId`, `replyToTopId`, `draft` flags — but expect
+  one round of fixes on first login.
+- `readHistory` clearing unread badges on the account is intended; confirm it on a
+  throwaway chat before pointing this at real groups.
+
+Not built, deliberately:
+
+- Sending. Out of scope, permanently.
+- The `modules/` lego skeletons still carry the template no-op. They exist so rendering
+  and normalisation can move behind the lego contract later; nothing depends on them.
