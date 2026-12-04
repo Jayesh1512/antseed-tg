@@ -1,0 +1,33 @@
+{
+  "manifestVersion": "1",
+  "id": "antseed.tg_reply_target",
+  "version": "0.1.0",
+  "contract": "1.0",
+  "title": "Reply target resolver",
+  "description": "Chooses which message in a thread a reply must land on, with a copy-paste fallback.",
+  "kind": "other",
+  "command": ["node", "src/main.js"],
+  "ops": {
+    "run": {
+      "inputSchema": "./schemas/run.input.json",
+      "outputSchema": "./schemas/run.output.json",
+      "description": "Chooses which message in a thread a reply must land on, with a copy-paste fallback.",
+      "idempotent": false,
+      "exampleInput": {}
+    }
+  },
+  "kindConsumes": [],
+  "kindProduces": [],
+  "effects": {
+    "reads": [],
+    "writes": [],
+    "destructive": false
+  },
+  "limits": {
+    "timeoutMs": 30000,
+    "maxInputBytes": 1048576,
+    "maxOutputBytes": 16777216
+  },
+  "author": "",
+  "license": "MIT"
+}
