@@ -91,6 +91,7 @@ export class TgService {
   async unread(opts = {}) {
     const perChat = clampInt(opts.perChat, 1, this.limits.maxMessagesPerCall, this.limits.unreadPerChat);
     const advanceRead = opts.advanceRead !== false;
+    const pages = clampInt(opts.pages, 1, 5, 1);
     const budget = clampInt(opts.budgetChars, 2000, this.limits.turnBudgetChars, this.limits.turnBudgetChars);
 
     let plans;
@@ -114,12 +115,43 @@ export class TgService {
     const out = [];
 
     for (const plan of plans) {
-      const raw = await this.port.getHistory({
-        chat: plan.chatId,
-        minId: plan.cursor,
-        limit: perChat,
-      });
-      const messages = normalizeMessages(raw, { messageCharCap: this.limits.messageCharCap });
+      // Read the unread range newest-first, then walk backwards until the cursor is
+      // reached or `pages` runs out. `complete` means every message between the read
+      // marker and the newest message was actually seen — the only state in which
+      // advancing the marker is safe.
+      const collected = new Map();
+      let complete = false;
+      let pagesRead = 0;
+      let olderThan = null;
+
+      for (let page = 0; page < pages; page += 1) {
+        const request = olderThan == null
+          ? { chat: plan.chatId, minId: plan.cursor, limit: perChat }
+          : { chat: plan.chatId, maxId: olderThan, limit: perChat };
+        pagesRead += 1;
+
+        const batch = normalizeMessages(await this.port.getHistory(request), {
+          messageCharCap: this.limits.messageCharCap,
+        })
+          .filter((m) => m.messageId > plan.cursor)
+          .filter((m) => !collected.has(m.messageId));
+
+        for (const m of batch) collected.set(m.messageId, m);
+
+        // Fewer rows than asked for means the range is exhausted at the cursor.
+        if (batch.length < perChat) {
+          complete = true;
+          break;
+        }
+        const lowest = batch.reduce((acc, m) => Math.min(acc, m.messageId), Infinity);
+        if (!Number.isFinite(lowest) || lowest <= plan.cursor + 1) {
+          complete = true;
+          break;
+        }
+        olderThan = lowest;
+      }
+
+      const messages = [...collected.values()].sort((a, b) => a.messageId - b.messageId);
       const ctx = await this._contextFor(plan.chatId, messages);
       const ranked = buildCandidates(messages, ctx, {
         charCap: Math.min(slice, this.limits.unreadCharCap),
@@ -127,10 +159,19 @@ export class TgService {
       });
 
       let readAdvancedTo = null;
+      let readNotAdvanced = null;
       if (advanceRead && messages.length) {
-        const highest = messages.reduce((acc, m) => Math.max(acc, m.messageId), 0);
-        await this.port.readHistory({ chat: plan.chatId, maxId: highest });
-        readAdvancedTo = highest;
+        if (complete) {
+          const highest = messages[messages.length - 1].messageId;
+          await this.port.readHistory({ chat: plan.chatId, maxId: highest });
+          readAdvancedTo = highest;
+        } else {
+          // Deliberate refusal. readHistory(maxId) marks *everything* at or below that id
+          // read, so advancing after reading only the newest slice would silently swallow
+          // the older messages that were never seen — data loss with a clean-looking
+          // result. The chat stays unread until a pass that covers all of it.
+          readNotAdvanced = 'backlog-exceeds-window';
+        }
       }
 
       out.push({
@@ -140,11 +181,16 @@ export class TgService {
         hasDraft: plan.hasDraft,
         muted: plan.muted,
         backlogBehind: plan.backlogBehind,
+        pagesRead,
+        // The dialog's unread count includes service messages (joins, pins) that are not
+        // messages; the difference is expected, not lost content.
+        countGap: Math.max(0, plan.unread - messages.length),
         messagesRead: messages.length,
         candidates: ranked.candidates,
         droppedByCharCap: ranked.droppedByCharCap,
         digest: ranked.digest,
         readAdvancedTo,
+        ...(readNotAdvanced ? { readNotAdvanced } : {}),
       });
     }
 

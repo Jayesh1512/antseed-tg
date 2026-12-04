@@ -40,6 +40,7 @@ export const TOOLS = [
       'Messages are ranked: replies to you, then @mentions, then threads you are part of, then questions. Everything else collapses into one digest line so you can see it was not ignored.',
       'This is the cheap first pass. Do NOT ask for large windows here — if the returned window does not tell you what to say, escalate with tg_context for the specific message_id you chose.',
       'ADVANCES THE READ MARKER by default: the messages read become read on the account, because this server is the first reader of these chats. Pass advance_read=false when you only want to look.',
+      'SAFETY: if the backlog is bigger than the window, the marker is NOT advanced and the result carries readNotAdvanced — readHistory would otherwise mark messages read that you never saw. Raise `pages` to catch up instead.',
     ].join(' '),
     inputSchema: {
       type: 'object',
@@ -56,6 +57,13 @@ export const TOOLS = [
           type: 'boolean',
           default: true,
           description: 'Mark what was read as read on the account. Set false for a dry run that changes nothing.',
+        },
+        pages: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 5,
+          default: 1,
+          description: 'How many windows to walk backwards. 1 is the newest slice; raise it to cover a backlog without leaving the chat unread.',
         },
       },
       additionalProperties: false,

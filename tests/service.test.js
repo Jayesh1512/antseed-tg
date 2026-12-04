@@ -8,6 +8,81 @@ function svc() {
   return { service: new TgService({ port: fake.port }), fake };
 }
 
+function bigChat({ from = 101, to = 500 } = {}) {
+  const messages = [];
+  for (let id = from; id <= to; id += 1) {
+    messages.push({
+      id,
+      date: 1790000000 + id,
+      text: `message ${id}`,
+      from: { id: '900', firstName: 'Ravi' },
+    });
+  }
+  return {
+    chatId: '-1001',
+    title: 'Busy Group',
+    type: 'supergroup',
+    messages,
+  };
+}
+
+function bigDialogs({ from = 101, to = 500 } = {}) {
+  return [
+    {
+      chatId: '-1001',
+      title: 'Busy Group',
+      type: 'supergroup',
+      unreadCount: to - from + 1,
+      unreadMentions: 0,
+      readInboxMaxId: from - 1,
+      topMessageId: to,
+      hasDraft: false,
+      draftText: null,
+      muted: false,
+    },
+  ];
+}
+
+test('a backlog bigger than the window is NOT marked read', async () => {
+  // The bug this prevents: getHistory returns the newest slice, then readHistory(maxId)
+  // would mark the whole range read — silently swallowing the older messages.
+  const fake = makeFakePort({ chat: bigChat({ from: 101, to: 500 }), dialogs: bigDialogs({ from: 101, to: 500 }) });
+  const service = new TgService({ port: fake.port });
+  const { chats } = await service.unread({ chat: '-1001', perChat: 50, pages: 1 });
+  assert.equal(fake.calls.readHistory.length, 0, 'must not advance past unread messages');
+  assert.equal(chats[0].readAdvancedTo, null);
+  assert.equal(chats[0].readNotAdvanced, 'backlog-exceeds-window');
+  assert.equal(chats[0].messagesRead, 50);
+  assert.equal(chats[0].backlogBehind, 350);
+});
+
+test('paging far enough advances the marker, and reads the whole range', async () => {
+  const fake = makeFakePort({ chat: bigChat({ from: 101, to: 300 }), dialogs: bigDialogs({ from: 101, to: 300 }) });
+  const service = new TgService({ port: fake.port });
+  const { chats } = await service.unread({ chat: '-1001', perChat: 60, pages: 4 });
+  assert.equal(chats[0].messagesRead, 200);
+  assert.equal(chats[0].pagesRead, 4);
+  assert.equal(chats[0].readAdvancedTo, 300);
+  assert.deepEqual(fake.calls.readHistory, [{ chat: '-1001', maxId: 300 }]);
+});
+
+test('a window that covers everything still advances, as before', async () => {
+  const { service, fake } = svc();
+  const { chats } = await service.unread({ chat: '-1001', perChat: 50 });
+  assert.equal(chats[0].readAdvancedTo, 110);
+  assert.equal(chats[0].readNotAdvanced, undefined);
+  assert.deepEqual(fake.calls.readHistory, [{ chat: '-1001', maxId: 110 }]);
+});
+
+test('the unread-count difference is reported, not hidden', async () => {
+  // Dialogs count service messages (joins, pins) as unread; messages do not.
+  const { service } = svc();
+  const { chats } = await service.unread({ chat: '-1001', perChat: 50, advanceRead: false });
+  assert.equal(chats[0].unread, 11);
+  assert.equal(chats[0].messagesRead, 11);
+  assert.equal(chats[0].countGap, 0);
+});
+
 test('unread() advances the read marker by default', async () => {
   const { service, fake } = svc();
   const result = await service.unread({ chat: '-1001', perChat: 20 });

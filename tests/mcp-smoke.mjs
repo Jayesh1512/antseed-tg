@@ -1,11 +1,20 @@
-// Protocol-level smoke test: spawn the MCP server exactly as an agent would, complete
-// the initialize handshake, list tools, and call one tool that needs no credentials.
+// Protocol-level smoke test: spawn the MCP server exactly as an agent would, complete the
+// initialize handshake, list tools, and call one tool that needs no credentials.
+//
+// Deterministic on purpose: TG_SESSION_FILE points at a path that cannot exist, so this
+// never touches the live account. It used to rely on no .session being present, which
+// stopped being true the moment the first real login ran.
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const child = spawn(process.execPath, ['mcp/server.js'], {
   stdio: ['pipe', 'pipe', 'pipe'],
-  env: { ...process.env, TG_API_ID: '', TG_API_HASH: '' },
+  env: {
+    ...process.env,
+    TG_SESSION_FILE: `/tmp/antseed-tg-smoke-session-that-does-not-exist-${process.pid}`,
+    TG_SESSION: '',
+    TG_APP_PROFILE: 'tdl',
+  },
 });
 
 let stdout = '';
@@ -55,7 +64,12 @@ console.log(JSON.stringify({
     isError: call?.result?.isError,
     payload: JSON.parse(call?.result?.content?.[0]?.text ?? '{}'),
   },
-  stderrWasJsonLines: stderr.split('\n').filter(Boolean).every((l) => { try { JSON.parse(l); return true; } catch { return false; } }),
+  // stdout must carry JSON-RPC frames only; library chatter belongs on stderr, which is
+  // exactly what the stdout guard enforces.
+  stdoutWasPureProtocol: stdout.split('\n').filter((l) => l.trim()).every((l) => {
+    try { JSON.parse(l); return true; } catch { return false; }
+  }),
+  libraryChatterDivertedToStderr: /teleproto version/.test(stderr),
 }, null, 2));
 
 process.exit(0);
