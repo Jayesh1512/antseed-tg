@@ -25,25 +25,31 @@ into a chat.
 ## Layout
 
 ```
-packages/tg-reader/    pure logic + the teleproto adapter
+lego/                  VENDORED, unmodified — read-only. AGENTS.md + spec/ are normative.
+packages/tg-reader/    the implementation: pure logic behind a TelegramPort seam
   src/limits.js        every cap in one place
-  src/ports.js         the seam: TelegramPort, no network above it
-  src/normalize.js     raw TL shapes -> the small shape a model can use
+  src/ports.js         the seam: no network above it
+  src/normalize.js     raw TL shapes -> the shape a model can use
   src/candidates.js    which unread messages are worth answering + the digest of the rest
   src/unread.js        cursor semantics and chat ranking
+  src/chat-lookup.js   name -> exactly one chat, or refuse
   src/drafts.js        draft validation and the one-draft-per-chat rule
+  src/app-profile.js   which Telegram application we present as (tdl | custom)
+  src/stdout-guard.js  keeps library chatter off the protocol channel
   src/service.js       the only code that decides when to write
   src/teleproto-adapter.js   the only file that imports teleproto
-mcp/                   MCP server over stdio (9 tools, see docs/TOOL-CONTRACT.md)
-cli/                   login, whoami, read-only smoke test
-tests/                 node:test cases; no network, no session
-modules/               lego module skeletons (conform today, no behaviour yet)
-lego/                  vendored contract + validator, untouched (Jayesh1512/lego @ 065d8d3)
+mcp/                   MCP server over stdio (9 tools, docs/TOOL-CONTRACT.md)
+cli/                   login, whoami, smoke, draft-test
+modules/               lego modules: antseed.tg_commands, antseed.tg_reply_target
+tests/                 node:test suites for packages/, mcp/ and modules/
+docs/                  TOOL-CONTRACT.md, CONVENTIONS.delta.md
+AGENTS.md              rules for agents working here — read before editing
 ```
 
-Nothing in `lego/` is patched. The contract is a dependency you upgrade by re-copying: a
-local edit to the validator would make every "it conforms" claim in this repo
-unverifiable.
+Nothing in `lego/` is patched (`diff -rq` against upstream is empty). The contract is a
+dependency you upgrade by re-copying: a local edit to the validator would make every
+"it conforms" claim unverifiable. `AGENTS.md` states the rules; `docs/CONVENTIONS.delta.md`
+records exactly where this repo's layout differs from lego's and why.
 
 ## Install
 
@@ -84,14 +90,14 @@ Four steps, cheapest and safest first. Steps 1 needs nothing from Telegram.
 
 ```bash
 npm install
-npm test                     # 50 tests: logic, contract, and the stdout guard
+npm test                     # logic, contract, stdout guard, and both modules' behaviour
 node tests/mcp-smoke.mjs     # spawns the server, handshakes, lists tools
 node mcp/server.js --self-check
 ```
 
-Expected: `pass 50`, `toolsListed: 9`, `stderrWasJsonLines: true`, and a typed
-`NOT_AUTHORISED` when it tries to call Telegram with no credentials. If any of that
-fails, stop — the problem is the code, not the account.
+Expected: every test green, `toolsListed: 9`, and a typed `NOT_AUTHORISED` when it tries
+to call Telegram with no session. If any of that fails, stop — the problem is the code,
+not the account.
 
 **2. Credentials**
 
@@ -237,5 +243,10 @@ Not verified yet, because it needs a real account:
 Not built, deliberately:
 
 - Sending. Out of scope, permanently.
-- The `modules/` lego skeletons still carry the template no-op. They exist so rendering
-  and normalisation can move behind the lego contract later; nothing depends on them.
+- The two lego modules (`antseed.tg_commands`, `antseed.tg_reply_target`) are implemented
+  and behaviour-tested, but nothing in the MCP path calls them yet. They are the same two
+  decisions expressed behind the contract, ready to be wired by a composer:
+  `tg_commands` renders a slash-command reply from a snapshot the caller supplies, and
+  `tg_reply_target` picks the message a reply must land on with a reason attached. Until a
+  composer exists, `packages/tg-reader/src/candidates.js` and `service.js` are what
+  actually run.

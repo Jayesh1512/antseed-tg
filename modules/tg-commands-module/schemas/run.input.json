@@ -1,7 +1,83 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "antseed.tg_commands run input",
+  "description": "A slash-command name plus the pipeline snapshot it must answer from. The module never reads a file or the clock: everything it needs is here, which is what makes a rendered reply reproducible.",
   "type": "object",
-  "properties": {},
+  "required": ["command", "snapshot"],
+  "properties": {
+    "command": {
+      "description": "Command name without the leading slash, lowercased by the caller.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "generatedAt": { "description": "RFC 3339 timestamp of when the caller read the sources.", "type": "string" },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "status"],
+            "properties": {
+              "name": { "type": "string" },
+              "lastRunAt": { "type": "string" },
+              "status": { "type": "string", "enum": ["ok", "warn", "error", "idle"] },
+              "detail": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "pipeline": {
+          "type": "object",
+          "properties": {
+            "companies": { "type": "integer", "minimum": 0 },
+            "scored": { "type": "integer", "minimum": 0 },
+            "contacts": { "type": "integer", "minimum": 0 },
+            "draftsPending": { "type": "integer", "minimum": 0 },
+            "sentToday": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "drafts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["code", "company"],
+            "properties": {
+              "code": { "type": "string" },
+              "company": { "type": "string" },
+              "person": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["company", "waitingOn"],
+            "properties": {
+              "company": { "type": "string" },
+              "person": { "type": "string" },
+              "lastMessageAt": { "type": "string" },
+              "waitingOn": { "type": "string", "enum": ["us", "them"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "maxChars": { "type": "integer", "minimum": 200, "maximum": 4096 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+      },
+      "additionalProperties": false
+    }
+  },
   "additionalProperties": false
 }

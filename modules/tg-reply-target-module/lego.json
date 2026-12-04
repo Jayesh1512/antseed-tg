@@ -4,20 +4,27 @@
   "version": "0.1.0",
   "contract": "1.0",
   "title": "Reply target resolver",
-  "description": "Chooses which message in a thread a reply must land on, with a copy-paste fallback.",
-  "kind": "other",
+  "description": "Chooses which message in a thread a reply must land on, and explains why, or declines with NO_CANDIDATE.",
+  "kind": "criterion",
   "command": ["node", "src/main.js"],
   "ops": {
     "run": {
       "inputSchema": "./schemas/run.input.json",
       "outputSchema": "./schemas/run.output.json",
-      "description": "Chooses which message in a thread a reply must land on, with a copy-paste fallback.",
-      "idempotent": false,
-      "exampleInput": {}
+      "description": "Pick the message a reply should be threaded to.",
+      "idempotent": true,
+      "exampleInput": {
+        "me": { "username": "hermes_bot" },
+        "messages": [
+          { "messageId": 101, "text": "noted, tracking this in the thread", "isOut": true, "threadId": 101 },
+          { "messageId": 102, "text": "thanks — can you take the deck?", "replyToId": 101, "fromName": "Ravi" },
+          { "messageId": 103, "text": "hey @hermes_bot are you around", "fromName": "Priya" }
+        ]
+      }
     }
   },
-  "kindConsumes": [],
-  "kindProduces": [],
+  "kindConsumes": ["message_window"],
+  "kindProduces": ["reply_target"],
   "effects": {
     "reads": [],
     "writes": [],
@@ -28,6 +35,6 @@
     "maxInputBytes": 1048576,
     "maxOutputBytes": 16777216
   },
-  "author": "",
+  "author": "jayesh",
   "license": "MIT"
 }

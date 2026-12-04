@@ -2,9 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "antseed.tg_commands run output",
   "type": "object",
-  "required": ["ok"],
+  "required": ["command", "known", "text", "truncated"],
   "properties": {
-    "ok": { "type": "boolean" }
+    "command": { "type": "string" },
+    "known": { "description": "false means the command is not one of the five; text is then the help hint.", "type": "boolean" },
+    "text": { "description": "The exact message body to send.", "type": "string", "maxLength": 4096 },
+    "truncated": { "description": "true when rows or characters were cut to stay under maxChars.", "type": "boolean" }
   },
   "additionalProperties": false
 }

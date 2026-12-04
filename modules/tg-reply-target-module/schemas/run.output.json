@@ -2,9 +2,31 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "antseed.tg_reply_target run output",
   "type": "object",
-  "required": ["ok"],
+  "required": ["targetId", "reason", "confidence", "candidates"],
   "properties": {
-    "ok": { "type": "boolean" }
+    "targetId": {
+      "description": "The message a reply should be threaded to, or null when nothing is worth answering.",
+      "type": ["integer", "null"]
+    },
+    "reason": {
+      "description": "SCREAMING_SNAKE reason for the pick, or NO_CANDIDATE.",
+      "type": "string"
+    },
+    "confidence": { "type": "string", "enum": ["high", "medium", "none"] },
+    "candidates": {
+      "description": "Every message considered worth answering, best first, so a human can override.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["messageId", "why"],
+        "properties": {
+          "messageId": { "type": "integer", "minimum": 1 },
+          "why": { "type": "string" },
+          "fromName": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
   },
   "additionalProperties": false
 }

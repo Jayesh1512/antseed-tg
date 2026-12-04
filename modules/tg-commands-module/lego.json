@@ -4,20 +4,29 @@
   "version": "0.1.0",
   "contract": "1.0",
   "title": "Telegram command renderer",
-  "description": "Renders the /status /pipeline /drafts /replies /help replies from a pipeline snapshot.",
-  "kind": "other",
+  "description": "Renders the /status /pipeline /drafts /replies /help replies from a pipeline snapshot the caller supplies.",
+  "kind": "writer",
   "command": ["node", "src/main.js"],
   "ops": {
     "run": {
       "inputSchema": "./schemas/run.input.json",
       "outputSchema": "./schemas/run.output.json",
-      "description": "Renders the /status /pipeline /drafts /replies /help replies from a pipeline snapshot.",
-      "idempotent": false,
-      "exampleInput": {}
+      "description": "Render one slash-command reply from a snapshot.",
+      "idempotent": true,
+      "exampleInput": {
+        "command": "status",
+        "snapshot": {
+          "generatedAt": "2026-12-04T13:47:09.000Z",
+          "stages": [
+            { "name": "sourcer", "lastRunAt": "2026-12-04T12:36:00.000Z", "status": "ok" },
+            { "name": "fixer", "lastRunAt": "2026-12-04T12:41:00.000Z", "status": "warn", "detail": "3 rows skipped" }
+          ]
+        }
+      }
     }
   },
-  "kindConsumes": [],
-  "kindProduces": [],
+  "kindConsumes": ["pipeline_snapshot"],
+  "kindProduces": ["command_reply"],
   "effects": {
     "reads": [],
     "writes": [],
@@ -28,6 +37,6 @@
     "maxInputBytes": 1048576,
     "maxOutputBytes": 16777216
   },
-  "author": "",
+  "author": "jayesh",
   "license": "MIT"
 }

@@ -9,12 +9,17 @@
 
 /**
  * @typedef {Object} RunInput
- * @property {*} [any]
+ * @property {Object<string, *>} me
+ * @property {Array<Object<string, *>>} messages
+ * @property {Object<string, *>} [options] optional
  */
 
 /**
  * @typedef {Object} RunOutput
- * @property {boolean} ok
+ * @property {Array<Object<string, *>>} candidates
+ * @property {"high"|"medium"|"none"} confidence
+ * @property {string} reason
+ * @property {number|null} targetId
  */
 
 const SCHEMAS = {
@@ -22,7 +27,76 @@ const SCHEMAS = {
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "properties": {},
+      "description": "A window of chat messages plus who 'me' is. The module decides which message a reply must land on, and why \u2014 or declines. It reads nothing and calls nothing.",
+      "properties": {
+        "me": {
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string"
+            },
+            "username": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "username"
+          ],
+          "type": "object"
+        },
+        "messages": {
+          "description": "Newest-last or newest-first; the module sorts by messageId itself.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "fromName": {
+                "type": "string"
+              },
+              "isOut": {
+                "description": "true when we sent it.",
+                "type": "boolean"
+              },
+              "messageId": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "replyToId": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "threadId": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "messageId",
+              "text"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "options": {
+          "additionalProperties": false,
+          "properties": {
+            "maxCandidates": {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "me",
+        "messages"
+      ],
       "title": "antseed.tg_reply_target run input",
       "type": "object"
     },
@@ -30,12 +104,55 @@ const SCHEMAS = {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
-        "ok": {
-          "type": "boolean"
+        "candidates": {
+          "description": "Every message considered worth answering, best first, so a human can override.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "fromName": {
+                "type": "string"
+              },
+              "messageId": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "why"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "none"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "description": "SCREAMING_SNAKE reason for the pick, or NO_CANDIDATE.",
+          "type": "string"
+        },
+        "targetId": {
+          "description": "The message a reply should be threaded to, or null when nothing is worth answering.",
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
-        "ok"
+        "targetId",
+        "reason",
+        "confidence",
+        "candidates"
       ],
       "title": "antseed.tg_reply_target run output",
       "type": "object"

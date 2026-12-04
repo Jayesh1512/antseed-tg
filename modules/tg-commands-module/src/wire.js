@@ -9,12 +9,17 @@
 
 /**
  * @typedef {Object} RunInput
- * @property {*} [any]
+ * @property {string} command
+ * @property {Object<string, *>} [options] optional
+ * @property {Object<string, *>} snapshot
  */
 
 /**
  * @typedef {Object} RunOutput
- * @property {boolean} ok
+ * @property {string} command
+ * @property {boolean} known
+ * @property {string} text
+ * @property {boolean} truncated
  */
 
 const SCHEMAS = {
@@ -22,7 +27,153 @@ const SCHEMAS = {
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "properties": {},
+      "description": "A slash-command name plus the pipeline snapshot it must answer from. The module never reads a file or the clock: everything it needs is here, which is what makes a rendered reply reproducible.",
+      "properties": {
+        "command": {
+          "description": "Command name without the leading slash, lowercased by the caller.",
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxChars": {
+              "maximum": 4096,
+              "minimum": 200,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "snapshot": {
+          "additionalProperties": false,
+          "properties": {
+            "drafts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "company": {
+                    "type": "string"
+                  },
+                  "person": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "company"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "generatedAt": {
+              "description": "RFC 3339 timestamp of when the caller read the sources.",
+              "type": "string"
+            },
+            "pipeline": {
+              "additionalProperties": false,
+              "properties": {
+                "companies": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "contacts": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "draftsPending": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "scored": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "sentToday": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "replies": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "company": {
+                    "type": "string"
+                  },
+                  "lastMessageAt": {
+                    "type": "string"
+                  },
+                  "person": {
+                    "type": "string"
+                  },
+                  "waitingOn": {
+                    "enum": [
+                      "us",
+                      "them"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "company",
+                  "waitingOn"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "stages": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "detail": {
+                    "type": "string"
+                  },
+                  "lastRunAt": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "ok",
+                      "warn",
+                      "error",
+                      "idle"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "status"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "command",
+        "snapshot"
+      ],
       "title": "antseed.tg_commands run input",
       "type": "object"
     },
@@ -30,12 +181,28 @@ const SCHEMAS = {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
-        "ok": {
+        "command": {
+          "type": "string"
+        },
+        "known": {
+          "description": "false means the command is not one of the five; text is then the help hint.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "The exact message body to send.",
+          "maxLength": 4096,
+          "type": "string"
+        },
+        "truncated": {
+          "description": "true when rows or characters were cut to stay under maxChars.",
           "type": "boolean"
         }
       },
       "required": [
-        "ok"
+        "command",
+        "known",
+        "text",
+        "truncated"
       ],
       "title": "antseed.tg_commands run output",
       "type": "object"

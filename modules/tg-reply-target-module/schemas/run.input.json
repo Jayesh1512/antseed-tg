@@ -1,7 +1,43 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "antseed.tg_reply_target run input",
+  "description": "A window of chat messages plus who 'me' is. The module decides which message a reply must land on, and why — or declines. It reads nothing and calls nothing.",
   "type": "object",
-  "properties": {},
+  "required": ["me", "messages"],
+  "properties": {
+    "me": {
+      "type": "object",
+      "required": ["username"],
+      "properties": {
+        "username": { "type": "string", "minLength": 1 },
+        "userId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "messages": {
+      "description": "Newest-last or newest-first; the module sorts by messageId itself.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["messageId", "text"],
+        "properties": {
+          "messageId": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string" },
+          "isOut": { "type": "boolean", "description": "true when we sent it." },
+          "replyToId": { "type": "integer", "minimum": 1 },
+          "threadId": { "type": "integer", "minimum": 1 },
+          "fromName": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "maxCandidates": { "type": "integer", "minimum": 1, "maximum": 20 }
+      },
+      "additionalProperties": false
+    }
+  },
   "additionalProperties": false
 }
