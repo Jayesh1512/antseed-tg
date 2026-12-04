@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 // MCP server over stdio.
 //
+// The first import is not decoration: teleproto writes a banner to stdout when it is
+// imported, and stdout is the MCP wire. The guard must be evaluated before anything
+// that pulls teleproto in, and ESM evaluates imports in order.
+import '@antseed/tg-reader/stdout-guard';
+
 // stdout is the MCP wire: nothing but protocol frames may be written to it. All
 // diagnostics go to stderr, which is also why every helper here logs with a single
 // `log()` that writes to stderr and swallows its own failures.

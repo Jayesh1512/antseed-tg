@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Who am I talking to Telegram as? Read-only.
 
+import '@antseed/tg-reader/stdout-guard';
 import { createTeleprotoPort, TgService } from '@antseed/tg-reader';
 
 const port = await createTeleprotoPort({ log: (m, e) => console.error(JSON.stringify({ m, ...e })) });

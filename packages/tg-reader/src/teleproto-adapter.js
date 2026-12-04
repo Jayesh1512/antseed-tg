@@ -144,6 +144,21 @@ export async function createTeleprotoPort({ config = loadConfig(), log = () => {
       return { chatId: hit.chatId, title: hit.title, type: hit.type, ...(hit.username ? { username: hit.username } : {}) };
     }
 
+    // A safe target for the first end-to-end test: Saved Messages is a chat with
+    // yourself, so a draft there is visible in the app and reaches nobody.
+    if (/^(me|self|saved|saved messages)$/i.test(key)) {
+      const me = await client.getMe();
+      const rec = {
+        inputPeer: new Api.InputPeerSelf(),
+        chatId: String(me.id),
+        title: 'Saved Messages',
+        type: 'user',
+      };
+      cache.set(key, rec);
+      cache.set(rec.chatId, rec);
+      return { chatId: rec.chatId, title: rec.title, type: rec.type };
+    }
+
     let entity = null;
     let rec = null;
 

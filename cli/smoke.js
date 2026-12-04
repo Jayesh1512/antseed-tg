@@ -5,6 +5,7 @@
 //   node cli/smoke.js               # every chat with unread, dry run
 //   node cli/smoke.js @somegroup    # one chat
 
+import '@antseed/tg-reader/stdout-guard';
 import { createTeleprotoPort, TgService } from '@antseed/tg-reader';
 
 const chat = process.argv[2];

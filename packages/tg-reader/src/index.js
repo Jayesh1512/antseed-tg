@@ -7,5 +7,6 @@ export { normalizeMessage, normalizeMessages, cleanText, toIso, renderLine } fro
 export { WHY, PRIORITY, classify, buildCandidates, mentionsUsername, looksLikeQuestion } from './candidates.js';
 export { cursorOf, hasUnread, rankDialogs, planChat } from './unread.js';
 export { DraftError, validateDraft, buildDraftRequest } from './drafts.js';
+export { makeGuardedWrite, installStdoutGuard, isGuardInstalled } from './stdout-guard.js';
 export { TgService } from './service.js';
 export { createTeleprotoPort, loadConfig, markedId, peerIdentity } from './teleproto-adapter.js';

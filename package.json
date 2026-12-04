@@ -11,10 +11,11 @@
   "scripts": {
     "test": "node --test tests/",
     "conform": "for m in modules/*/; do python3 lego/tools/lego_conform.py \"$m\" || exit 1; done",
-    "mcp": "node mcp/server.js",
-    "login": "node cli/login.js",
-    "whoami": "node cli/whoami.js",
-    "smoke": "node cli/smoke.js"
+    "mcp": "node --env-file-if-exists=.env mcp/server.js",
+    "login": "node --env-file-if-exists=.env cli/login.js",
+    "whoami": "node --env-file-if-exists=.env cli/whoami.js",
+    "smoke": "node --env-file-if-exists=.env cli/smoke.js",
+    "draft-test": "node --env-file-if-exists=.env cli/draft-test.js"
   },
   "engines": {
     "node": ">=20"

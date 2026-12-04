@@ -69,6 +69,61 @@ npm run whoami
 npm run smoke             # read-only: advance_read:false, no drafts written
 ```
 
+## Test it locally
+
+Four steps, cheapest and safest first. Steps 1 needs nothing from Telegram.
+
+**1. Prove the toolkit without credentials**
+
+```bash
+npm install
+npm test                     # 50 tests: logic, contract, and the stdout guard
+node tests/mcp-smoke.mjs     # spawns the server, handshakes, lists tools
+node mcp/server.js --self-check
+```
+
+Expected: `pass 50`, `toolsListed: 9`, `stderrWasJsonLines: true`, and a typed
+`NOT_AUTHORISED` when it tries to call Telegram with no credentials. If any of that
+fails, stop — the problem is the code, not the account.
+
+**2. Credentials**
+
+Create an app at https://my.telegram.org/apps, then:
+
+```bash
+cp .env.example .env         # fill TG_API_ID and TG_API_HASH
+npm run login                # phone, code, 2FA if set -> ./.session (0600)
+```
+
+Every `npm run …` script loads `.env` (`--env-file-if-exists`), so no exports needed.
+
+**3. Read only**
+
+```bash
+npm run whoami               # who the session is, which chats are unread
+npm run smoke                # unread plan, dry run: nothing marked read, no drafts
+npm run smoke -- @somegroup  # one chat
+```
+
+`smoke` passes `advance_read: false`, so it cannot clear a badge. This is where you
+confirm the adapter's field mapping is actually right — message ids, senders, reply
+targets, thread ids.
+
+**4. First write, somewhere harmless**
+
+```bash
+npm run draft-test           # drafts into Saved Messages
+npm run draft-test -- --inspect
+npm run draft-test -- --clear
+```
+
+Saved Messages is a chat with yourself: the draft shows up in your app, reaches nobody,
+and deleting it costs nothing. Once that works, point it at a throwaway group before
+any real one — `tg_unread` with `advance_read: true` clears unread badges on the
+account, and `tg_save_draft` replaces whatever draft is already in that chat.
+
+Then wire it into Hermes (below) and drive it from an agent instead of the CLI.
+
 ## Wire it into Hermes
 
 ```bash

@@ -5,6 +5,7 @@
 // The session string is the account. Treat it like a password: it is not a token that
 // can be rotated, and anyone holding it is logged in as the user.
 
+import '@antseed/tg-reader/stdout-guard';
 import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
