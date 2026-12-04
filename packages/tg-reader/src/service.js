@@ -239,6 +239,7 @@ export class TgService {
 
   async saveDraft({ chat, replyToMessageId, text } = {}) {
     const dialog = await this._dialogFor(chat);
+    const existing = (dialog.draftText ?? '').trim();
     const request = buildDraftRequest({
       chatId: dialog.chatId,
       text,
@@ -257,21 +258,61 @@ export class TgService {
       chars: request.text.length,
       threaded: request.threaded,
       replacesExisting: request.replacesExisting,
+      // Never destroy text silently: quote what was there so a human can restore it.
+      ...(existing ? { replacedPreview: existing.slice(0, 200) } : {}),
       sent: false,
       note: 'draft only — nothing was sent; it is waiting in the Telegram app for a human to send it',
     };
   }
 
   async listDrafts() {
-    const drafts = (await this.port.listDrafts()) ?? [];
+    // Two sources, because neither is complete on its own: getAllDrafts misses dialogs
+    // that still carry a draft, and the dialog list only covers loaded dialogs.
+    const [listed, dialogs] = await Promise.all([
+      this.port.listDrafts(),
+      this.port.listDialogs({ limit: 200 }),
+    ]);
+
+    const byChat = new Map();
+    // The dialog's own copy wins when it has text: it is the same object the user's
+    // client renders. getAllDrafts fills the gaps, not the other way round.
+    for (const d of dialogs ?? []) {
+      const text = String(d.draftText ?? '');
+      if (!d.hasDraft && !text) continue;
+      byChat.set(String(d.chatId), {
+        chat: String(d.chatId),
+        title: d.title,
+        text,
+        ...(d.draftReplyToId ? { replyToId: Number(d.draftReplyToId) } : {}),
+        source: 'dialog',
+      });
+    }
+    for (const d of listed ?? []) {
+      const key = String(d.chatId);
+      const prev = byChat.get(key);
+      if (prev && prev.text) continue; // do not replace real text with a thinner copy
+      byChat.set(key, {
+        chat: key,
+        title: d.title ?? prev?.title,
+        text: String(d.text ?? ''),
+        ...(d.replyToId ? { replyToId: Number(d.replyToId) } : {}),
+        ...(d.threadId ? { threadId: Number(d.threadId) } : {}),
+        source: 'getAllDrafts',
+      });
+    }
+
+    const drafts = [...byChat.values()].filter((d) => d.text.trim().length > 0);
+    // Zero-length drafts are slots, not drafts: Telegram keeps one in every dialog you
+    // have sent in, and listing them buries the real ones (14 of 16 on a live account).
     return {
       drafts: drafts.map((d) => ({
-        chat: d.chatId,
+        chat: d.chat,
         title: d.title,
         chars: charCost(d.text),
         ...(d.replyToId ? { replyToId: d.replyToId } : {}),
         ...(d.threadId ? { threadId: d.threadId } : {}),
-        preview: String(d.text ?? '').slice(0, 160),
+        preview: d.text.slice(0, 160),
+        source: d.source,
       })),
       count: drafts.length,
     };
@@ -297,6 +338,8 @@ export class TgService {
       unreadCount: found?.unreadCount ?? 0,
       unreadMentions: found?.unreadMentions ?? 0,
       hasDraft: found?.hasDraft ?? false,
+      draftText: found?.draftText ?? null,
+      draftReplyToId: found?.draftReplyToId ?? null,
       muted: found?.muted ?? false,
     };
   }

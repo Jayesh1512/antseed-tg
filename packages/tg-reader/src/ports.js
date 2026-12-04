@@ -29,6 +29,8 @@
  * @property {number} readInboxMaxId   The cursor: everything at or below is read.
  * @property {number} topMessageId
  * @property {boolean} hasDraft
+ * @property {string|null} [draftText]      The unsent draft in that dialog, if any.
+ * @property {number|null} [draftReplyToId] What that draft replies to.
  * @property {boolean} muted
  */
 

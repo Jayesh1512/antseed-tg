@@ -31,6 +31,11 @@ export const LIMITS = Object.freeze({
 
   // How many raw messages a digest line samples before summarising.
   digestSamples: 3,
+
+  // How much of a sampled message survives into the digest. A digest that truncates to
+  // 90 chars is useless when the "noise" is an actual operations report — which is
+  // exactly what a partner group looks like.
+  digestSampleChars: 600,
 });
 
 /** Clamp an integer argument, falling back when it is absent or not a number. */

@@ -133,3 +133,70 @@ test('listDrafts previews what is waiting for a human', async () => {
   assert.equal(out.drafts[0].replyToId, 104);
   assert.ok(out.drafts[0].preview.length <= 160);
 });
+
+test('a draft that only the dialog knows about is still reported', async () => {
+  // Regression: getAllDrafts does not return every dialog's draft, so hasDraft:true with
+  // an empty draft list was a real state on a live account. The dialog copy must win.
+  const fake = makeFakePort({
+    dialogs: [
+      {
+        chatId: '-1001',
+        title: 'MCP Builders',
+        type: 'supergroup',
+        unreadCount: 0,
+        unreadMentions: 0,
+        readInboxMaxId: 110,
+        topMessageId: 110,
+        hasDraft: true,
+        draftText: 'half-written message the human was typing',
+        draftReplyToId: 104,
+        muted: false,
+      },
+    ],
+  });
+  const service = new TgService({ port: fake.port });
+  const out = await service.listDrafts();
+  assert.equal(out.count, 1);
+  assert.equal(out.drafts[0].source, 'dialog');
+  assert.equal(out.drafts[0].replyToId, 104);
+  assert.match(out.drafts[0].preview, /half-written/);
+});
+
+test('empty draft slots are not reported as drafts', async () => {
+  // Telegram keeps a zero-length draft in dialogs you have sent in; a live account
+  // showed 16 "drafts" of which 14 were empty slots.
+  const fake = makeFakePort({
+    dialogs: [
+      { chatId: '-1001', title: 'has text', type: 'supergroup', unreadCount: 0, unreadMentions: 0, readInboxMaxId: 1, topMessageId: 1, hasDraft: true, draftText: 'real draft', draftReplyToId: null, muted: false },
+      { chatId: '-1002', title: 'empty slot', type: 'supergroup', unreadCount: 0, unreadMentions: 0, readInboxMaxId: 1, topMessageId: 1, hasDraft: true, draftText: '', draftReplyToId: null, muted: false },
+    ],
+  });
+  const service = new TgService({ port: fake.port });
+  const out = await service.listDrafts();
+  assert.equal(out.count, 1);
+  assert.equal(out.drafts[0].chat, '-1001');
+});
+
+test('overwriting a draft quotes the text it replaced', async () => {
+  const fake = makeFakePort({
+    dialogs: [
+      {
+        chatId: '-1001',
+        title: 'MCP Builders',
+        type: 'supergroup',
+        unreadCount: 0,
+        unreadMentions: 0,
+        readInboxMaxId: 110,
+        topMessageId: 110,
+        hasDraft: true,
+        draftText: 'the old half-written reply',
+        draftReplyToId: null,
+        muted: false,
+      },
+    ],
+  });
+  const service = new TgService({ port: fake.port });
+  const out = await service.saveDraft({ chat: '-1001', replyToMessageId: 104, text: 'new text' });
+  assert.equal(out.replacesExisting, true);
+  assert.equal(out.replacedPreview, 'the old half-written reply');
+});

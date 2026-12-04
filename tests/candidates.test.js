@@ -58,6 +58,21 @@ test('buildCandidates ranks reply_to_me > mention > thread_member > question', (
   ]);
 });
 
+test('the digest keeps enough of a long message to act on', () => {
+  // Regression: samples were cut at 90 chars, which turned a real operations report into
+  // an unusable fragment — the reason a live read produced nothing draftable.
+  const long = 'PH batch watch 15:40 IST - sourcer intake stalled: ' + 'detail '.repeat(200);
+  const rows = normalizeMessages([
+    { id: 1, date: 1790000000, text: long, from: { id: '9', firstName: 'hermes_bot', isBot: true } },
+  ]);
+  const { candidates, digest } = buildCandidates(rows, {});
+  assert.equal(candidates.length, 0);
+  assert.equal(digest.botMessages, 1);
+  assert.ok(digest.samples[0].text.length > 500, `sample was ${digest.samples[0].text.length} chars`);
+  assert.equal(digest.samples[0].fromBot, true);
+  assert.equal(digest.samples[0].truncated, true, 'a cut sample must say it was cut');
+});
+
 test('noise collapses into one digest line, not into the candidates', () => {
   const rows = normalizeMessages(fixtureChat().messages);
   const { candidates, digest } = buildCandidates(rows, ctxFor(rows));

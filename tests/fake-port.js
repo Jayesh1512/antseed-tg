@@ -73,7 +73,8 @@ export function fakeDialogs() {
       unreadMentions: 0,
       readInboxMaxId: 700,
       topMessageId: 700,
-      hasDraft: true,
+      hasDraft: false,
+      draftText: null,
       muted: true,
     },
   ];
@@ -149,14 +150,22 @@ export function makeFakePort(opts = {}) {
       calls.saveDraft.push({ chat: chatId, text, replyToMessageId, threadId });
       drafts.set(String(chatId), { chatId, text, replyToId: replyToMessageId, threadId });
       const d = dialogs.find((x) => String(x.chatId) === String(chatId));
-      if (d) d.hasDraft = Boolean(text);
+      if (d) {
+        d.hasDraft = Boolean(text);
+        d.draftText = text || null;
+        d.draftReplyToId = replyToMessageId ?? null;
+      }
     },
 
     async clearDraft({ chat: chatId }) {
       calls.clearDraft.push({ chat: chatId });
       drafts.delete(String(chatId));
       const d = dialogs.find((x) => String(x.chatId) === String(chatId));
-      if (d) d.hasDraft = false;
+      if (d) {
+        d.hasDraft = false;
+        d.draftText = null;
+        d.draftReplyToId = null;
+      }
     },
 
     async listDrafts() {

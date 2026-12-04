@@ -55,12 +55,14 @@ export function classify(msg, ctx = {}) {
   return null;
 }
 
-function previewFrom(msg, cap = 90) {
+function previewFrom(msg, cap = 600) {
   const text = cleanText(msg.text, cap);
   return {
     messageId: msg.messageId,
     from: msg.from?.name ?? 'unknown',
+    ...(msg.from?.isBot ? { fromBot: true } : {}),
     text,
+    ...(text.endsWith('…') ? { truncated: true } : {}),
   };
 }
 
@@ -71,6 +73,7 @@ function previewFrom(msg, cap = 90) {
  */
 export function buildCandidates(messages, ctx = {}, opts = {}) {
   const digestSamples = opts.digestSamples ?? LIMITS.digestSamples;
+  const digestSampleChars = opts.digestSampleChars ?? LIMITS.digestSampleChars;
   const charCap = opts.charCap ?? LIMITS.unreadCharCap;
 
   const rows = [];
@@ -98,9 +101,10 @@ export function buildCandidates(messages, ctx = {}, opts = {}) {
       otherMessages: others.length + dropped,
       otherMentions: mentions,
       repliesToYou: replies,
+      botMessages: (messages ?? []).filter((m) => m.from?.isBot).length,
       oldest: dates[0] ?? null,
       newest: dates[dates.length - 1] ?? null,
-      samples: others.slice(-digestSamples).map((m) => previewFrom(m)),
+      samples: others.slice(-digestSamples).map((m) => previewFrom(m, digestSampleChars)),
     },
   };
 }

@@ -264,6 +264,11 @@ export async function createTeleprotoPort({ config = loadConfig(), log = () => {
             readInboxMaxId: Number(d.readInboxMaxId ?? 0),
             topMessageId: Number(d.topMessage ?? 0),
             hasDraft: Boolean(d.draft),
+            // The dialog carries the draft itself, and it is the authoritative copy:
+            // messages.getAllDrafts does not return every dialog's draft, which is how
+            // hasDraft:true and an empty draft list can both be true at once.
+            draftText: d.draft ? String(d.draft.message ?? '') : null,
+            draftReplyToId: d.draft?.replyTo?.replyToMsgId ? Number(d.draft.replyTo.replyToMsgId) : null,
             muted: muteUntil > Math.floor(Date.now() / 1000),
           };
         });
